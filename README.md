@@ -1,0 +1,126 @@
+# gp-ink-to-claude
+
+**Draw on your running UI with a stylus. Claude edits the right component.**
+
+## What it is
+
+When you're tweaking a frontend, the usual loop is: take a screenshot, paste it into Claude, and explain which button you mean. This project skips that.
+
+Open your `localhost` on a tablet (any tablet, no Apple Pencil required). Circle an element with the pen and handwrite what you want next to it, like *"make it outline"* or *"more space"*. Tap **Send**. Claude Code gets:
+
+- a screenshot with your ink and numbered badges on each element you marked
+- the **exact source location** (`src/components/Card.tsx:42:7`) of each circled or pointed-at element
+- the React component chain, text, classes, and key computed styles
+- the layout width you were looking at, so responsive fixes go in the right breakpoint
+
+Claude reads your handwriting from the image, edits the code, and Vite HMR updates the tablet. Your ink fades out once Claude marks the batch done.
+
+It has two parts in one package:
+
+| Part | What it does |
+|---|---|
+| **Vite plugin** (`vite-plugin-ink`) | Dev only. Tags JSX with `data-ink-src="file:line:col"`, injects the ink overlay, and stores what you send in `.ink/` |
+| **MCP server** (`ink-mcp`) | Gives Claude Code three tools: `ink_wait` (wait for the next Send), `ink_list`, and `ink_resolve` |
+
+```
+Tablet browser ──(Vite WebSocket)──▶ vite-plugin-ink ──▶ .ink/ ◀── ink-mcp ◀── Claude Code
+```
+
+## Demo
+
+[![Demo: circle elements on a tablet, Claude edits the code](docs/demo.gif)](docs/demo.mp4)
+
+▶ **[Full demo video (MP4, 1 min)](docs/demo.mp4)**. The left side is the tablet and the right side is Claude Code. Click the GIF for the full-quality version. The flow:
+
+1. The tablet shows its own layout. The **width switcher** sets it to *Desktop 1440*, so the same tablet shows the laptop layout.
+2. The pen circles the nav links and writes *"more space"*, then circles the Pro card and writes *"highlight this one"*.
+3. The width is locked while there's unsent ink. **Send** has a 5-second **Undo** window.
+4. Claude receives the batch over MCP, sees `viewport 1440`, puts the nav fix in the desktop breakpoint, and highlights the card.
+5. HMR updates the page, and the ink fades out. Switching back to *Auto* shows the tablet layout kept its own spacing.
+
+[Shorter first demo](docs/demo-basic.mp4) · [What Claude receives (screenshot)](docs/what-claude-sees.png)
+
+> The demo was recorded in headless Chrome with simulated pen input, and the handwriting is a single-stroke font. Claude's side is a log of the real MCP calls and edits made during the recording.
+
+## Installation
+
+Requirements: a **Vite + React** project (`.jsx` / `.tsx`), Node 18+, and [Claude Code](https://claude.com/claude-code).
+
+### 1. Install the plugin
+
+```bash
+npm i -D github:galihpermana29/gp-ink-to-claude
+```
+
+```js
+// vite.config.js
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+import ink from 'vite-plugin-ink';
+
+export default defineConfig({
+  plugins: [react(), ink()],
+});
+```
+
+The plugin only runs on `vite dev`. Production builds are untouched. `.ink/` creates its own `.gitignore`.
+
+### 2. Connect Claude Code
+
+Run these in your project root:
+
+```bash
+claude mcp add ink -- npx ink-mcp
+mkdir -p .claude/commands && cp node_modules/vite-plugin-ink/commands/ink.md .claude/commands/
+```
+
+### 3. Use it
+
+```bash
+npm run dev -- --host          # expose the dev server on your network
+```
+
+1. On the tablet, open `http://<your-mac-ip>:5173`.
+2. In Claude Code, run **`/ink`**. Claude starts waiting for ink.
+3. Draw on the tablet:
+   - **Hover the pen** (or tap ✎) to turn ink mode on. Your finger still scrolls.
+   - **Circle** an element to select it.
+   - **Draw a long line** to point at the element at its tip (draw from tail to tip).
+   - **Anything else** counts as handwriting, which Claude reads from the screenshot.
+   - Use the pen eraser, ↶ undo, or ✕ clear to fix mistakes.
+   - The **width button** (`Auto` / `1440` / `1280` / `390`) lets you review other layouts. It stays set across reloads and is locked while you have unsent ink.
+4. Tap **Send**. You have 5 seconds to **Undo**, then the batch goes to Claude.
+
+You only type `/ink` once. After that, every Send is a new instruction, and Claude asks in the terminal only if your handwriting is unclear.
+
+### Try the example
+
+```bash
+git clone https://github.com/galihpermana29/gp-ink-to-claude
+cd gp-ink-to-claude && npm i
+cd example && npm i && npm run dev
+claude mcp add ink -- node ../bin/ink-mcp.js   # from inside example/
+```
+
+### Options
+
+```js
+ink({
+  sendDelay: 5000,          // undo window after Send, in ms (0 = send immediately)
+  dir: '.ink',              // where batches are stored
+  include: /\.[jt]sx$/,     // files to tag with source locations
+  exclude: /node_modules/,
+  tagSource: true,
+})
+```
+
+## Limitations
+
+- **Vite + React only for now.** A Next.js adapter, plus a proxy mode that works with any framework but loses exact file:line, are on the roadmap.
+- **Inner scroll containers.** Ink is pinned to the page, so scrolling an inner scroll container (a sidebar or modal) moves the content under the ink.
+- **Screenshot limits.** Screenshots are rendered from the DOM with `modern-screenshot`. Cross-origin images without CORS may come out blank, and very long pages take longer to capture.
+- **Detection tuning.** The circle and arrow thresholds were tuned on simulated input, so real pens may need some adjustment.
+
+## License
+
+MIT

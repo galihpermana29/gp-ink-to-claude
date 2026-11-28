@@ -1,0 +1,35 @@
+{
+  "name": "vite-plugin-ink",
+  "version": "0.1.0",
+  "description": "Draw on your running UI with a stylus; Claude reads the ink and edits the right component.",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "bin": {
+    "ink-mcp": "./bin/ink-mcp.js"
+  },
+  "files": [
+    "src",
+    "client",
+    "bin",
+    "commands",
+    "README.md"
+  ],
+  "peerDependencies": {
+    "vite": ">=5"
+  },
+  "dependencies": {
+    "@babel/parser": "^8.1.3",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "magic-string": "^0.30.0",
+    "modern-screenshot": "^4.7.0",
+    "zod": "^4.0.0"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/galihpermana29/gp-ink-to-claude"
+  }
+}
