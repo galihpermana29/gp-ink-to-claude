@@ -18,6 +18,7 @@ function init() {
   let inkMode = false;
   let seq = 0;
   let touchScroll = null;
+  let peek = false; // show ink Claude is still working on (hidden by default so the canvas is blank)
 
   // ---------- DOM ----------
   const host = document.createElement('div');
@@ -42,6 +43,11 @@ function init() {
       .menu[hidden] { display:none; }
       .menu button { background:#2c2c2e; text-align:left; }
       .menu button.sel { background:#0a84ff; }
+      .menu.down { bottom:auto; top:58px; }
+      button.grip { background:#3a3a3c; min-width:0; padding:12px 10px; cursor:grab; touch-action:none; }
+      button.grip:active { cursor:grabbing; }
+      button.pending { background:#0a84ff; font-variant-numeric: tabular-nums; }
+      button.pending.peek { box-shadow:0 0 0 3px #fff, 0 4px 16px rgba(0,0,0,.25); }
       .toast { position:fixed; left:50%; bottom:80px; transform:translateX(-50%); background:#1c1c1e; color:#fff;
                padding:10px 14px; border-radius:12px; font:500 14px/1.3 -apple-system,system-ui,sans-serif;
                max-width:80vw; opacity:0; transition:opacity .2s; pointer-events:none; }
@@ -50,10 +56,12 @@ function init() {
     <canvas></canvas>
     <div class="bar">
       <div class="menu" hidden></div>
+      <button data-a="grip" class="grip" title="Drag to move" aria-label="Move toolbar">⠿</button>
       <button data-a="width" class="width" title="Layout width">Auto</button>
       <button data-a="undo" hidden title="Undo">↶</button>
       <button data-a="clear" hidden title="Clear">✕</button>
       <button data-a="send" class="primary" hidden>Send</button>
+      <button data-a="pending" class="pending" hidden title="Show ink Claude is working on"></button>
       <button data-a="toggle" title="Ink mode">✎</button>
     </div>
     <div class="toast"></div>`;
@@ -113,7 +121,7 @@ function init() {
     const now = performance.now();
     for (const s of strokes) {
       let alpha = 1;
-      if (s.status === 'sent') alpha = 0.6;
+      if (s.status === 'sent') { if (!peek) continue; alpha = 0.6; }
       if (s.status === 'resolved') alpha = Math.max(0, 1 - (now - s.fade) / 1500);
       drawStroke(ctx, s, scrollX, scrollY, alpha);
     }
@@ -136,6 +144,13 @@ function init() {
     btn('undo').hidden = !drafts || !!queued;
     btn('clear').hidden = !drafts || !!queued;
     btn('send').hidden = !drafts && !queued;
+    const inFlight = new Set(strokes.filter((s) => s.status === 'sent').map((s) => s.batchId ?? s.clientId)).size;
+    if (!inFlight && peek) peek = false;
+    const p = btn('pending');
+    p.hidden = !inFlight;
+    p.textContent = `${inFlight} sent`;
+    p.classList.toggle('peek', peek);
+    requestAnimationFrame(placeBar); // buttons appearing widen the bar; keep it on screen
   }
   let toastTimer;
   function toast(msg, ms = 2500) {
@@ -180,6 +195,50 @@ function init() {
     toastEl.style.transform = `translateX(-50%) scale(${1 / sc})`;
   }
   window.visualViewport?.addEventListener('resize', fitBar);
+
+  // ---------- toolbar position (drag the grip; sticky per origin) ----------
+  // Anchored by its bottom-right corner, so the default spot and pinch-zoom scaling stay as before.
+  const EDGE = 8;
+  const barPos = {
+    get() { try { return JSON.parse(localStorage.getItem('ink:bar')) ?? { right: 16, bottom: 16 }; } catch { return { right: 16, bottom: 16 }; } },
+    set(v) { try { localStorage.setItem('ink:bar', JSON.stringify(v)); } catch {} },
+  };
+  let pos = barPos.get();
+
+  function placeBar() {
+    const r = bar.getBoundingClientRect();
+    pos = {
+      right: Math.min(Math.max(EDGE, pos.right), Math.max(EDGE, innerWidth - r.width - EDGE)),
+      bottom: Math.min(Math.max(EDGE, pos.bottom), Math.max(EDGE, innerHeight - r.height - EDGE)),
+    };
+    bar.style.right = `${pos.right}px`;
+    bar.style.bottom = `${pos.bottom}px`;
+    // Open the width menu toward the side with room.
+    menu.classList.toggle('down', pos.bottom > innerHeight / 2);
+  }
+
+  let drag = null;
+  const grip = btn('grip');
+  grip.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    grip.setPointerCapture(e.pointerId);
+    menu.hidden = true;
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, right: pos.right, bottom: pos.bottom };
+  });
+  grip.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    pos = { right: drag.right - (e.clientX - drag.x), bottom: drag.bottom - (e.clientY - drag.y) };
+    placeBar();
+  });
+  const endDrag = (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    drag = null;
+    barPos.set(pos);
+  };
+  grip.addEventListener('pointerup', endDrag);
+  grip.addEventListener('pointercancel', endDrag);
+  addEventListener('resize', placeBar);
 
   const hasDrafts = () => strokes.some((s) => s.status === 'draft' || s.status === 'queued');
   function openMenu() {
@@ -295,6 +354,7 @@ function init() {
     if (a === 'undo') undo();
     if (a === 'clear') { strokes = strokes.filter((s) => s.status !== 'draft'); schedule(); updateBar(); }
     if (a === 'send') send();
+    if (a === 'pending') { peek = !peek; schedule(); updateBar(); toast(peek ? 'Showing ink Claude is working on' : 'Ink hidden, canvas is clear'); }
   });
 
   // ---------- send ----------
@@ -343,7 +403,7 @@ function init() {
       const payload = await buildPayload(drafts);
       const clientId = Math.random().toString(36).slice(2);
       pending.set(clientId, drafts);
-      drafts.forEach((s) => (s.status = 'sent'));
+      drafts.forEach((s) => { s.status = 'sent'; s.clientId = clientId; });
       hot.send('ink:batch', { clientId, ...payload });
     } catch (err) {
       console.error('[ink]', err);
@@ -489,12 +549,14 @@ function init() {
   hot?.on('ink:resolved', ({ id, summary }) => {
     let hit = false;
     for (const s of strokes) if (s.batchId === id) { s.status = 'resolved'; s.fade = performance.now(); hit = true; }
-    if (hit) { schedule(); toast(summary ? `Done: ${summary}` : 'Done ✓', 4000); }
+    if (!peek) strokes = strokes.filter((s) => !(s.batchId === id && s.status === 'resolved'));
+    if (hit) { schedule(); updateBar(); toast(summary ? `Done: ${summary}` : 'Done ✓', 4000); }
   });
 
   applyWidth();
   resize();
   updateBar();
+  placeBar();
 }
 
 // ---------- box helpers ----------
