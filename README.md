@@ -19,7 +19,7 @@ It has two parts in one package:
 
 | Part | What it does |
 |---|---|
-| **Vite plugin** (`vite-plugin-ink`) | Dev only. Tags JSX with `data-ink-src="file:line:col"`, injects the ink overlay, and stores what you send in `.ink/` |
+| **Vite plugin** (`vite-plugin-ink`) | Dev only. Tags JSX with `data-ink-src="file:line:col"`, injects the ink overlay (through `index.html`, or through your client entry when the framework renders its own HTML), and stores what you send in `.ink/` |
 | **MCP server** (`ink-mcp`) | Gives Claude Code three tools: `ink_wait` (wait for the next Send), `ink_list`, and `ink_resolve` |
 
 ```
@@ -44,7 +44,7 @@ Tablet browser ──(Vite WebSocket)──▶ vite-plugin-ink ──▶ .ink/ �
 
 ## Installation
 
-Requirements: a **Vite + React** project (`.jsx` / `.tsx`), Node 18+, and [Claude Code](https://claude.com/claude-code).
+Requirements: a **Vite + React** or **React Router (framework mode)** project (`.jsx` / `.tsx`), Node 18+, and [Claude Code](https://claude.com/claude-code).
 
 ### 1. Install the plugin
 
@@ -64,6 +64,33 @@ export default defineConfig({
 ```
 
 The plugin only runs on `vite dev`. Production builds are untouched. `.ink/` creates its own `.gitignore`.
+
+#### React Router (framework mode)
+
+Add `ink()` next to `reactRouter()`. Nothing else is needed:
+
+```ts
+// vite.config.ts
+import { reactRouter } from '@react-router/dev/vite';
+import { defineConfig } from 'vite';
+import ink from 'vite-plugin-ink';
+
+export default defineConfig({
+  plugins: [reactRouter(), ink()],
+});
+```
+
+React Router renders the HTML from your root layout and never runs Vite's `transformIndexHtml`, so the plugin adds the overlay to the client entry instead: your `app/entry.client.tsx`, or React Router's built-in entry if you don't have one. Tested with `ssr: false` (SPA mode); the server render is skipped, so SSR apps get the same client-side injection. Start the dev server with `react-router dev --host` instead of `npm run dev -- --host`.
+
+TypeScript projects without `allowJs` can declare the module (the package ships plain JS):
+
+```ts
+// vite-plugin-ink.d.ts
+declare module 'vite-plugin-ink' {
+  import type { Plugin } from 'vite';
+  export default function ink(options?: Record<string, unknown>): Plugin;
+}
+```
 
 ### 2. Connect Claude Code
 
@@ -116,7 +143,7 @@ ink({
 
 ## Limitations
 
-- **Vite + React only for now.** A Next.js adapter, plus a proxy mode that works with any framework but loses exact file:line, are on the roadmap.
+- **Vite + React and React Router only for now.** A Next.js adapter, plus a proxy mode that works with any framework but loses exact file:line, are on the roadmap.
 - **Inner scroll containers.** Ink is pinned to the page, so scrolling an inner scroll container (a sidebar or modal) moves the content under the ink.
 - **Screenshot limits.** Screenshots are rendered from the DOM with `modern-screenshot`. Cross-origin images without CORS may come out blank, and very long pages take longer to capture.
 - **Detection tuning.** The circle and arrow thresholds were tuned on simulated input, so real pens may need some adjustment.

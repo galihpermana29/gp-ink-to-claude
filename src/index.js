@@ -1,6 +1,10 @@
 // vite-plugin-ink
 // 1. Tags every host JSX element with data-ink-src="file:line:col" (dev only)
-// 2. Injects the stylus overlay into the page (dev only)
+// 2. Injects the stylus overlay into the page (dev only):
+//    - via index.html when Vite serves one (plain Vite + React)
+//    - via the client entry module (the one importing react-dom/client) for
+//      frameworks that render their own HTML and never call transformIndexHtml,
+//      e.g. React Router framework mode
 // 3. Receives ink batches over Vite's WebSocket and stores them in .ink/
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,8 +19,16 @@ import { inkDir, saveBatch, listBatches, ensureDir } from './store.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const clientDir = path.resolve(here, '../client');
-const clientEntry = path.join(clientDir, 'overlay.js');
+const clientDirPosix = clientDir.split(path.sep).join('/'); // Vite module ids use forward slashes
+const clientEntry = `${clientDirPosix}/overlay.js`;
 const VIRTUAL = 'virtual:ink-client';
+const RESOLVED_VIRTUAL = '\0' + VIRTUAL;
+const CONFIG = 'virtual:ink-config';
+const RESOLVED_CONFIG = '\0' + CONFIG;
+
+// The module that mounts React in the browser. Plain Vite: src/main.tsx.
+// React Router: app/entry.client.tsx, or its built-in default entry.
+const CLIENT_ENTRY_RE = /from\s*['"]react-dom\/client['"]|import\(\s*['"]react-dom\/client['"]\s*\)/;
 
 export default function ink(options = {}) {
   const {
@@ -50,21 +62,27 @@ export default function ink(options = {}) {
     },
 
     resolveId(id) {
-      if (id === VIRTUAL) return clientEntry;
+      if (id === VIRTUAL) return RESOLVED_VIRTUAL;
+      if (id === CONFIG) return RESOLVED_CONFIG;
+    },
+
+    load(id) {
+      // Options travel with the module, so they reach the overlay however it was injected.
+      // Separate modules because imports are hoisted: the config one must evaluate first.
+      if (id === RESOLVED_CONFIG) return `window.__INK_SEND_DELAY__ = ${Number(sendDelay)};\n`;
+      if (id === RESOLVED_VIRTUAL) return `import ${JSON.stringify(CONFIG)};\nimport ${JSON.stringify(clientEntry)};\n`;
     },
 
     transformIndexHtml() {
-      return [
-        { tag: 'script', children: `window.__INK_SEND_DELAY__=${Number(sendDelay)};`, injectTo: 'body' },
-        { tag: 'script', attrs: { type: 'module', src: `/@id/${VIRTUAL}` }, injectTo: 'body' },
-      ];
+      return [{ tag: 'script', attrs: { type: 'module', src: `/@id/${VIRTUAL}` }, injectTo: 'body' }];
     },
 
-    transform(code, id) {
-      if (!tagSource) return;
+    transform(code, id, opts) {
       const file = id.split('?')[0];
-      if (!include.test(file) || exclude.test(file)) return;
-      return tagJsx(code, file, path.relative(root, file));
+      const isServer = opts?.ssr || this.environment?.config?.consumer === 'server';
+      const injected = isServer ? undefined : injectClient(code, file);
+      if (!tagSource || !include.test(file) || exclude.test(file)) return injected;
+      return tagJsx(injected ?? code, file, path.relative(root, file)) ?? injected;
     },
 
     configureServer(server) {
@@ -96,4 +114,13 @@ export default function ink(options = {}) {
       server.httpServer?.on('close', () => clearInterval(timer));
     },
   };
+}
+
+// Appends the overlay import to the browser entry. Appended rather than prepended so line
+// numbers (and the data-ink-src tags added afterwards) stay correct; imports are hoisted anyway.
+// If index.html also injected it, both resolve to the same module, so it only runs once.
+function injectClient(code, file) {
+  if (file.startsWith(clientDirPosix)) return undefined;
+  if (!/\.[mc]?[jt]sx?$/.test(file) || !CLIENT_ENTRY_RE.test(code)) return undefined;
+  return `${code}\nimport ${JSON.stringify(VIRTUAL)};\n`;
 }
