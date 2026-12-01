@@ -26,7 +26,7 @@ function init() {
   const shadow = host.attachShadow({ mode: 'open' });
   shadow.innerHTML = `
     <style>
-      canvas { position:fixed; inset:0; width:100vw; height:100vh; pointer-events:none; touch-action:none; }
+      canvas { position:fixed; left:0; top:0; pointer-events:none; touch-action:none; }
       canvas.on { pointer-events:auto; cursor:crosshair; }
       .bar { position:fixed; right:16px; bottom:16px; display:flex; gap:8px; pointer-events:auto;
              font:600 15px/1 -apple-system,system-ui,sans-serif; }
@@ -70,6 +70,10 @@ function init() {
   // ---------- rendering ----------
   function resize() {
     const dpr = devicePixelRatio || 1;
+    // Size the element from the same numbers as its bitmap. CSS 100vh is the *large* viewport on
+    // mobile (URL bar hidden), so it stretched the canvas past innerHeight and ink landed below the pen.
+    canvas.style.width = `${innerWidth}px`;
+    canvas.style.height = `${innerHeight}px`;
     canvas.width = innerWidth * dpr;
     canvas.height = innerHeight * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
