@@ -98,7 +98,7 @@ Run these in your project root:
 
 ```bash
 claude mcp add ink -- npx ink-mcp
-mkdir -p .claude/commands && cp node_modules/vite-plugin-ink/commands/ink.md .claude/commands/
+mkdir -p .claude/commands && cp node_modules/vite-plugin-ink/commands/*.md .claude/commands/
 ```
 
 ### 3. Use it
@@ -116,9 +116,19 @@ npm run dev -- --host          # expose the dev server on your network
    - **Anything else** counts as handwriting, which Claude reads from the screenshot.
    - Use the pen eraser, ↶ undo, or ✕ clear to fix mistakes.
    - The **width button** (`Auto` / `1440` / `1280` / `390`) lets you review other layouts. It stays set across reloads and is locked while you have unsent ink.
+   - Drag the **⠿ grip** to move the toolbar if it covers part of your app. It remembers the spot.
 4. Tap **Send**. You have 5 seconds to **Undo**, then the batch goes to Claude.
+5. The canvas clears right away, so you can draw the next instruction while Claude works on this one. A blue **`1 sent`** chip counts batches still in progress; tap it to show their ink again.
 
 You only type `/ink` once. After that, every Send is a new instruction, and Claude asks in the terminal only if your handwriting is unclear.
+
+### Research before building: `/ink-research`
+
+Run **`/ink-research`** instead of `/ink` when you want options before code changes.
+Claude does not edit anything when a batch arrives.
+It reads the marked source, looks for references in Mobbin if that MCP server is connected, weighs them against your codebase, and proposes 2-3 options in the terminal.
+Then it asks how to continue: build an option, mock the options up in Figma, or prototype them side by side in code behind a temporary switch.
+The batch stays open until the chosen change is built, and you can keep sending new batches meanwhile.
 
 ### Try the example
 

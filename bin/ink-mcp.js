@@ -15,6 +15,20 @@ ensureDir(dir);
 
 const open = () => listBatches(dir).filter((b) => b.status !== 'resolved');
 
+// What is still open after a resolve, so a batch sent while Claude was busy is never forgotten.
+function queueNote() {
+  const at = (b) => new Date(b.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const list = (bs) => bs.map((b) => `${b.id} (sent ${at(b)})`).join(', ');
+  const rest = open();
+  const unread = rest.filter((b) => b.status === 'pending');
+  const read = rest.filter((b) => b.status !== 'pending');
+  if (!rest.length) return 'Nothing else is waiting.';
+  const lines = [];
+  if (unread.length) lines.push(`${unread.length} batch(es) waiting that you have not read yet: ${list(unread)}. Call ink_wait to read them, and tell the user before moving on to anything else.`);
+  if (read.length) lines.push(`${read.length} batch(es) you already read are still unresolved: ${list(read)}.`);
+  return lines.join('\n');
+}
+
 const INSTRUCTIONS = `Each batch is one "Send" from the user's tablet. The screenshot shows their stylus ink in red:
 loops/arrows point at UI elements, handwriting is the instruction. Blue numbered badges ① ② … match "marks".
 For each mark, element.src is "file:line:col" of the JSX element (if null, find it via components/text/classes).
@@ -91,7 +105,7 @@ server.registerTool(
 server.registerTool(
   'ink_resolve',
   {
-    description: 'Mark an ink batch as done after making the change. The ink fades out on the tablet and the summary is shown there.',
+    description: 'Mark an ink batch as done after making the change. The ink fades out on the tablet and the summary is shown there. The result also says which batches are still waiting.',
     inputSchema: {
       id: z.string().describe('Batch id'),
       summary: z.string().max(140).optional().describe('Short note shown on the tablet, e.g. "Button → outline style"'),
@@ -99,7 +113,8 @@ server.registerTool(
   },
   async ({ id, summary }) => {
     const meta = updateMeta(dir, id, { status: 'resolved', summary, resolvedAt: new Date().toISOString() });
-    return { content: [{ type: 'text', text: meta ? `Resolved ${id}.` : `No batch ${id}.` }], isError: !meta };
+    if (!meta) return { content: [{ type: 'text', text: `No batch ${id}.` }], isError: true };
+    return { content: [{ type: 'text', text: `Resolved ${id}.\n${queueNote()}` }] };
   },
 );
 
