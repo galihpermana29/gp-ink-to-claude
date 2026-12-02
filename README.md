@@ -126,9 +126,13 @@ You only type `/ink` once. After that, every Send is a new instruction, and Clau
 
 Run **`/ink-research`** instead of `/ink` when you want options before code changes.
 Claude does not edit anything when a batch arrives.
-It reads the marked source, looks for references in Mobbin if that MCP server is connected, weighs them against your codebase, and proposes 2-3 options in the terminal.
-Then it asks how to continue: build an option, mock the options up in Figma, or prototype them side by side in code behind a temporary switch.
-The batch stays open until the chosen change is built, and you can keep sending new batches meanwhile.
+A background subagent reads the marked source, looks for references in Mobbin if that MCP server is connected, weighs them against your codebase, and proposes 2-3 options in the terminal.
+You answer per batch, for example `B2 build A`, `B2 figma` (mock the options up in Figma), `B2 ab` (prototype them side by side behind a temporary switch) or `B2 drop`.
+Building also runs in a background subagent, one build at a time because they share the code the tablet shows.
+
+Meanwhile Claude itself only dispatches: it keeps watching for ink, so a new batch is picked up while older ones are still being researched or built.
+It asks its questions as text instead of ending its turn, and a status line such as `Open: B1 waiting for your pick · B2 researching` shows where every batch stands.
+A batch stays open until its chosen change is built or you drop it.
 
 ### When the tablet can't use your Mac's IP: tunnel with `cloudflared`
 
