@@ -107,7 +107,7 @@ mkdir -p .claude/commands && cp node_modules/vite-plugin-ink/commands/*.md .clau
 npm run dev -- --host          # expose the dev server on your network
 ```
 
-1. On the tablet, open `http://<your-mac-ip>:5173`.
+1. On the tablet, open `http://<your-mac-ip>:5173`. If that doesn't load or the app's API calls fail, use a tunnel instead (see below).
 2. In Claude Code, run **`/ink`**. Claude starts waiting for ink.
 3. Draw on the tablet:
    - **Hover the pen** (or tap ✎) to turn ink mode on. Your finger still scrolls.
@@ -129,6 +129,29 @@ Claude does not edit anything when a batch arrives.
 It reads the marked source, looks for references in Mobbin if that MCP server is connected, weighs them against your codebase, and proposes 2-3 options in the terminal.
 Then it asks how to continue: build an option, mock the options up in Figma, or prototype them side by side in code behind a temporary switch.
 The batch stays open until the chosen change is built, and you can keep sending new batches meanwhile.
+
+### When the tablet can't use your Mac's IP: tunnel with `cloudflared`
+
+Opening `http://<your-mac-ip>:5173` fails in two common ways:
+
+- **The tablet can't reach the Mac at all.** Guest or office Wi-Fi often isolates devices from each other, and a firewall or VPN can block the port.
+- **The page loads, but the app's API calls fail.** Many backends only allow requests from `localhost` (CORS), so your app breaks as soon as it calls the API, often right after signing in. A plain-`http` IP is also not a secure context, so browser APIs such as `crypto.randomUUID` and the clipboard are missing.
+
+A Cloudflare quick tunnel avoids both: the tablet opens a public `https://….trycloudflare.com` address that forwards to your dev server.
+No Cloudflare account is needed.
+
+```bash
+brew install cloudflared                               # once; other platforms: https://github.com/cloudflare/cloudflared/releases
+cloudflared tunnel --url http://localhost:5173         # prints the https URL to open on the tablet
+```
+
+Two settings usually need a change first:
+
+- **Vite blocks unknown hostnames.** Allow the tunnel in `vite.config`: `server: { allowedHosts: ['.trycloudflare.com'] }`.
+- **Your API must accept the tunnel's origin.** If it checks CORS origins, allow `https://*.trycloudflare.com` in development.
+
+Each run gets a new random address, and logins don't carry over from another address, so sign in again on the tablet.
+The address is public while the tunnel runs, so stop it (Ctrl-C) when you're done.
 
 ### Try the example
 
