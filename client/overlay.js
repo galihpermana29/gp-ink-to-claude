@@ -493,6 +493,11 @@ function init() {
         width: docW,
         height: docH,
         filter: (node) => node !== host,
+        // Copy only real CSS properties into the clone, not custom properties (--*). Their values
+        // are already resolved in the computed styles that get copied, and design systems can
+        // define thousands of them on :root that every element inherits: with Amplify UI (1,938
+        // of them) a capture took 14 s instead of 0.5 s, with a pixel-identical result.
+        includeStyleProperties: [...getComputedStyle(document.documentElement)].filter((p) => !p.startsWith('--')),
         backgroundColor: getComputedStyle(document.body).backgroundColor || '#fff',
       });
       const ratio = page.width / docW;
