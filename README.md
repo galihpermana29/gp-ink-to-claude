@@ -153,6 +153,67 @@ Two settings usually need a change first:
 Each run gets a new random address, and logins don't carry over from another address, so sign in again on the tablet.
 The address is public while the tunnel runs, so stop it (Ctrl-C) when you're done.
 
+### Use it without changing the app's repo
+
+The steps above add the plugin to the app's `package.json` and `vite.config`, which then show up in every diff.
+If you are the only person on the team using ink, keep it on your machine instead.
+The app's tracked files stay untouched, and nothing can be committed by accident.
+
+**1. Clone the plugin once,** anywhere outside the app:
+
+```bash
+git clone https://github.com/galihpermana29/gp-ink-to-claude ~/gp-ink-to-claude
+cd ~/gp-ink-to-claude && npm i
+```
+
+**2. Add a second Vite config to the app** that loads the normal one and adds `ink()`:
+
+```js
+// vite.config.ink.mjs (in the app's root, never committed)
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { mergeConfig } from 'vite';
+import baseConfig from './vite.config.ts'; // or ./vite.config.js
+
+const pluginDir = process.env.INK_PLUGIN_DIR ?? path.join(process.env.HOME, 'gp-ink-to-claude');
+const { default: ink } = await import(pathToFileURL(path.join(pluginDir, 'src/index.js')).href);
+
+export default async (env) => {
+  const base = typeof baseConfig === 'function' ? await baseConfig(env) : baseConfig;
+  return mergeConfig(base, { plugins: [ink()] });
+};
+```
+
+The plugin loads from your clone, so the app doesn't need it in `node_modules`.
+The plugin also adds its own folder to Vite's `server.fs.allow`, so the overlay files are served from the clone without extra config.
+
+**3. Link the commands and register the MCP server for this folder only:**
+
+```bash
+mkdir -p .claude/commands
+ln -s ~/gp-ink-to-claude/commands/ink.md ~/gp-ink-to-claude/commands/ink-research.md .claude/commands/
+claude mcp add ink --scope local -- node ~/gp-ink-to-claude/bin/ink-mcp.js --dir "$PWD"
+```
+
+`--scope local` stores the server in your own Claude Code settings instead of the project's `.mcp.json`.
+If `node` comes from a version manager such as nvm, use its full path (`which node`), because Claude Code may start the server without your shell setup.
+
+**4. Hide the new files from git** without touching the shared `.gitignore`:
+
+```bash
+printf '%s\n' vite.config.ink.mjs .claude/commands/ink.md .claude/commands/ink-research.md .ink/ >> .git/info/exclude
+```
+
+**5. Start the app with the ink config:**
+
+```bash
+npx vite --config vite.config.ink.mjs --host                 # Vite + React
+npx react-router dev --config vite.config.ink.mjs --host     # React Router (framework mode)
+```
+
+Pass the same mode and environment variables your usual dev script sets.
+`git status` should now show no ink files, and the rest works as in [Use it](#3-use-it).
+
 ### Try the example
 
 ```bash
