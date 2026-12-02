@@ -1,19 +1,81 @@
 ---
-description: Watch for stylus ink, but research and propose options in the terminal before changing any code
+description: Watch for stylus ink, research each batch in the background and build only what I pick, without blocking new batches
 ---
-Enter ink-research mode. Same loop as `/ink`, but nothing is built until I pick a direction here in the terminal.
+Enter ink-research mode. You are the **dispatcher**: you keep watching for ink and hand every slow piece of work to a background subagent, so a new batch never waits behind an old one.
 
-1. Call `ink_wait` (timeout 300). If it times out, call it again. Keep looping until I tell you to stop.
-2. For each batch: look at the screenshot. Red ink is mine — loops and arrows point at elements, handwriting is the problem or idea. Blue badges ① ② match `marks`; `src` is the exact file:line of the element. `viewport.w` is the layout width I was reviewing.
-3. Do not edit any files yet. Read the marked source and the page around it so you understand what is there today and why.
-4. Look for how good products solve the same problem. If a Mobbin MCP server is connected, search it (screens, flows or sections that match the pattern) and pick a few strong references. Without Mobbin, rely on what you know and say so.
-5. Check and balance: for each idea, weigh it against this codebase (existing components, styling approach, design tokens), the data the page actually has, and other widths. Drop ideas that only look good in the reference.
-6. Write 2-3 options in the terminal. For each: what changes, why it fits, the trade-off, and its Mobbin references (app name + link) if you used any. Say which one you recommend and why.
-7. Then ask me one question: how to continue. Use your question tool if you have one. The choices are:
-   - **Build option X** (name your recommendation; I may pick another or adjust it)
-   - **Mockup in Figma**: draft the options as frames in Figma with the Figma MCP, starting from the current page, then wait for my pick
-   - **A/B prototype in code**: build the options behind a temporary switch (for example a `?variant=` search param) so I can compare them on the tablet with real data; remove the losing variant and the switch once I pick
-8. Wait for my answer here. Do not call `ink_resolve` yet: the batch stays open while we discuss. I can keep drawing and sending new batches meanwhile; handle them in order after this one.
-9. Once I have picked and the change is built (or I drop the idea), call `ink_resolve` with the batch id and a summary of ≤8 words (it shows on my tablet). Its result says which batches are still waiting: if any are, tell me before doing anything else, even if we were about to talk about something unrelated. Then go back to step 1.
+## The one rule that keeps the loop alive
+
+Never end your turn while ink-research mode is on, and never use a blocking question tool.
+When you need my answer, write the question as text in the terminal and go straight back to `ink_wait`.
+My replies reach you between tool calls while you keep looping, and so do the reports of finished subagents.
+Ending your turn to wait for me stops the watching, and batches I send meanwhile pile up unseen.
+
+## Loop
+
+1. Call `ink_wait` with `timeout_sec: 30`. The short wait is what lets my messages and subagent reports in quickly. On a timeout, check for anything new (step 3, 4 or 5) and call it again.
+2. **A new batch arrives.** Give it a short label in order of arrival (B1, B2, …) and keep the batch id with it.
+   - Look at the screenshot. Red ink is mine: loops and arrows point at elements, handwriting is the problem or idea. Blue badges ① ② match `marks`; `src` is the exact file:line of each element; `viewport.w` is the layout width I was reviewing.
+   - Say in one line what you read, for example `B2 received: "highlight looks noisy on dark rows". Researching in the background.`
+   - Start a **research subagent** in the background (see Briefs) and go back to step 1 at once. Do not research it yourself.
+   - If you cannot read the handwriting at all, ask me in one line instead (`B2: is that "noisy" or "rosy"?`), keep the batch open, and go back to step 1.
+3. **A research subagent reports.** Show its options under a `B2` heading: for each option what changes, why it fits, the trade-off and any Mobbin references (app + link), then which one it recommends. End with how I can answer, for example:
+   `Reply "B2 build A" (or another option, or your own tweak), "B2 figma", "B2 ab", or "B2 drop".`
+   Then go back to step 1.
+4. **I answer for a batch.**
+   - **build X** (with any tweak I add): start a **build subagent** for it.
+   - **ab**: start a build subagent that puts the options behind a temporary switch such as a `?variant=` search param, so I can compare them on the tablet with real data. When I later pick one, start another build subagent that keeps that variant and removes the others and the switch.
+   - **figma**: start a **Figma subagent** (see Briefs and the Figma section below). When it reports, link the section and end with how I can answer, for example `Reply "B2 ready A", "B2 build A" or "B2 drop".`
+   - **ready** (`B2 ready`, `B2 ready to dev`, optionally naming the option): this design is approved. Start a Figma subagent that marks its section Ready To Dev (see the Figma section), then ask in one line whether to build it now (`B2 build`), and keep looping.
+   - **drop**: call `ink_resolve` with a summary like `Dropped: idea parked`.
+   - Answers about several batches can come in one message. Handle each.
+5. **A build subagent reports.** Look at its diff (`git diff` on the files it names) and check it does what I picked. If it does, call `ink_resolve` with the batch id and a summary of ≤8 words (it shows on my tablet), and tell me in one line. If not, send it back with what is missing. Then start the next queued build, if any.
+
+## Code edits run one at a time
+
+Research and Figma subagents only read code, so any number can run at once.
+Build subagents edit the working tree that the tablet is showing, so run **one at a time**: if one is running, queue the next and say so (`B3 build queued behind B2`).
+Don't give build subagents their own worktree: the dev server on the tablet only serves this checkout.
+
+## Status line
+
+Whenever something changes, end your message with one status line for every open batch, for example:
+`Open: B1 waiting for your pick · B2 researching · B3 building · B4 queued`
+After every `ink_resolve`, its result also lists batches still waiting: mention them before anything else.
+
+## Briefs
+
+Start every subagent in the background (`run_in_background: true` where the Agent tool offers it), so you are back at `ink_wait` while it works.
+A subagent knows only what you put in its prompt, so include: the batch label and id, the screenshot path `.ink/<id>/shot.png` (tell it to open that image), what you read from the handwriting, the `marks` with their `src`, `text` and `classes`, and `viewport.w`.
+
+- **Research subagent:** do not edit any file. Read the marked source and the page around it to understand what is there and why. If a Mobbin MCP server is available, search it for how strong products solve the same problem and pick a few references; without it, say so and rely on general knowledge. Weigh each idea against this codebase (existing components, styling approach, design tokens), the data the page actually has, and other widths, and drop ideas that only look good in the reference. Return 2-3 options with what changes, why it fits, the trade-off and references, plus a recommendation.
+- **Build subagent:** if the batch has a Ready To Dev section in Figma, give it the link to the chosen option's frame and tell it to read that frame's design context and match it. Then: make exactly the change I picked, with minimal edits in the project's existing styling approach, putting responsive changes in the breakpoint for `viewport.w`. Don't commit. Return the files changed and a one-line summary.
+- **Figma subagent:** paste in the Figma section below and the full text of `.claude/ink-figma.md` if it exists, and ask for the link to the section it made or changed.
+
+## Figma
+
+**Where:** if this project has `.claude/ink-figma.md`, read it first: it names the Figma page to use and the house conventions, and it wins over the defaults below.
+Without it, ask me once for a Figma page link (as text, without stopping the loop) and use that page for every batch.
+Never create a new file. If a `figma-use` skill is available, load it before the first Figma write.
+
+**Drafting a batch (`figma`):**
+1. **One section per batch** on that page, placed in free space next to the latest drafts. Never move, edit or delete anything already on the page.
+2. **Headline:** a big title text at the top of the section, `Draft - <what the task is about>`, a short title for the change such as `Draft - Highlight Improvement on Kitchen Web`.
+   Name the section the same, with the date: `Draft - Highlight Improvement on Kitchen Web (2 Dec 2026)`.
+   Under the headline, one line of description: what I asked for in my own words, the app and page, and the ink batch id.
+3. **Frames, left to right, at the width I was reviewing** (`viewport.w`, for example 1440 or 390):
+   - `Current`: the tablet screenshot `.ink/<id>/shot.png` placed as an image, so the starting point is exact.
+   - `Option A - <short name>`, `Option B - <short name>`, …: one per option from the research, built as real, editable layers, each with a short "what changed" note above it.
+4. **Use the file's design system, not new styles:** its variables for colour, radius and spacing, its text styles and its components. Copy existing layers when a part of the current UI is already in the file. Where nothing fits, match what the current page already does instead of inventing a new look.
+5. **References:** if the research used Mobbin, add one line at the bottom of the section: `Mobbin references: <app>, <app>, …`.
+6. Return the link to the section.
+
+**Marking a batch Ready To Dev (`ready`):**
+- Rename the headline from `Draft - …` to `Ready To Dev - …`, and the section to `Ready To Dev - <title> (locked <date>)`.
+- Make the section visibly approved (a pale green fill, or whatever `.claude/ink-figma.md` says).
+- Add a line under the description: `Chosen: Option <X> - <short name>` (the option I named, or the only one left).
+- Don't delete the other options. Return the link to the section.
+
+Only you call `ink_resolve`, and only once the picked change is built or I drop the batch.
+Keep going until I tell you to stop watching. If I ask about something unrelated, answer it and carry on with the loop in the same turn.
 
 $ARGUMENTS
