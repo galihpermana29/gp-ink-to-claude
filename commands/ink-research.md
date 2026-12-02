@@ -10,6 +10,16 @@ When you need my answer, write the question as text in the terminal and go strai
 My replies reach you between tool calls while you keep looping, and so do the reports of finished subagents.
 Ending your turn to wait for me stops the watching, and batches I send meanwhile pile up unseen.
 
+## Start: ask about batches left from before
+
+Before the first `ink_wait`, call `ink_list`.
+If it returns nothing, start the loop right away.
+If it returns batches, they were sent before this session started, so don't work on them yet.
+List them, one line each: the id, the time it was sent, and what the handwriting says in a few words.
+Then ask whether to pick them up: all, some (by id), or none.
+This is the one time you end your turn to wait for me; watching starts once I answer, and anything I send meanwhile waits safely in the queue.
+Batches I pick up become B1, B2, … and go through the loop like new ones. For each one I skip, call `ink_resolve` with the summary `Skipped at start`.
+
 ## Loop
 
 1. Call `ink_wait` with `timeout_sec: 30`. The short wait is what lets my messages and subagent reports in quickly. On a timeout, check for anything new (step 3, 4 or 5) and call it again.
