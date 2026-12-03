@@ -134,6 +134,17 @@ Meanwhile Claude itself only dispatches: it keeps watching for ink, so a new bat
 It asks its questions as text instead of ending its turn, and a status line such as `Open: B1 waiting for your pick · B2 researching` shows where every batch stands.
 A batch stays open until its chosen change is built or you drop it.
 
+Builds check lightly (typecheck and the affected tests, one screenshot at the width you were reviewing), because you are watching each change on the tablet.
+When the work is ready, reply `ready for PR`: a subagent writes the tests, runs the full checks, screenshots the changed screens at phone, tablet and desktop widths, runs a code review and stages the result.
+Claude never commits or pushes; that stays yours.
+
+### Stop watching: `/ink-stop`
+
+Run **`/ink-stop`** to end `/ink` or `/ink-research` cleanly.
+Claude stops picking up batches, lets a build that is already editing finish, lists the batches still open, and hands the session back to you.
+Open batches stay open, so the next `/ink` or `/ink-research` asks whether to pick them up.
+The dev server and tunnel keep running until you quit.
+
 ### When the tablet can't use your Mac's IP: tunnel with `cloudflared`
 
 Opening `http://<your-mac-ip>:5173` fails in two common ways:
@@ -195,7 +206,7 @@ The plugin also adds its own folder to Vite's `server.fs.allow`, so the overlay 
 
 ```bash
 mkdir -p .claude/commands
-ln -s ~/gp-ink-to-claude/commands/ink.md ~/gp-ink-to-claude/commands/ink-research.md .claude/commands/
+ln -s ~/gp-ink-to-claude/commands/ink.md ~/gp-ink-to-claude/commands/ink-research.md ~/gp-ink-to-claude/commands/ink-stop.md .claude/commands/
 claude mcp add ink --scope local -- node ~/gp-ink-to-claude/bin/ink-mcp.js --dir "$PWD"
 ```
 
@@ -205,7 +216,7 @@ If `node` comes from a version manager such as nvm, use its full path (`which no
 **4. Hide the new files from git** without touching the shared `.gitignore`:
 
 ```bash
-printf '%s\n' vite.config.ink.mjs .claude/commands/ink.md .claude/commands/ink-research.md .ink/ >> .git/info/exclude
+printf '%s\n' vite.config.ink.mjs .claude/commands/ink.md .claude/commands/ink-research.md .claude/commands/ink-stop.md .ink/ >> .git/info/exclude
 ```
 
 **5. Start the app with the ink config:**
