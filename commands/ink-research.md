@@ -97,6 +97,17 @@ Never create a new file. If a `figma-use` skill is available, load it before the
 - Don't delete the other options. Return the link to the section.
 
 Only you call `ink_resolve`, and only once the picked change is built or I drop the batch.
-Keep going until I run `/ink-stop` or tell you to stop watching; then do what `/ink-stop` describes. If I ask about something unrelated, answer it and carry on with the loop in the same turn.
+Keep going until I stop the loop (see Stopping). If I ask about something unrelated, answer it and carry on with the loop in the same turn.
+
+## Stopping
+
+I stop the loop by typing `stop` (or "stop watching") as a plain message, or by creating the file `.ink/stop` from outside (for example `touch .ink/stop` in another terminal), which makes `ink_wait` return a message starting with `STOP`.
+A typed `/ink-stop` can't reach you mid-loop: slash commands wait for the turn to end.
+When either happens:
+1. Don't call `ink_wait` again, and start no new subagent.
+2. If a build or PR prep subagent is editing code, let it finish, check its diff, and call `ink_resolve` for its batch if it did what I picked. Don't wait for research or Figma subagents, and leave queued builds unstarted.
+3. Call `ink_list` and list what is still open, one line per batch (label, id, where it stood). Don't resolve them: the next `/ink` or `/ink-research` asks about them.
+4. Say watching has stopped, that the dev server and tunnel are still running, and that quitting Claude shuts them down.
+5. End your turn, and answer me normally from then on.
 
 $ARGUMENTS

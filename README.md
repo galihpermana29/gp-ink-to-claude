@@ -138,12 +138,19 @@ Builds check lightly (typecheck and the affected tests, one screenshot at the wi
 When the work is ready, reply `ready for PR`: a subagent writes the tests, runs the full checks, screenshots the changed screens at phone, tablet and desktop widths, runs a code review and stages the result.
 Claude never commits or pushes; that stays yours.
 
-### Stop watching: `/ink-stop`
+### Stop watching
 
-Run **`/ink-stop`** to end `/ink` or `/ink-research` cleanly.
+While the loop is running, stop it in one of these ways:
+- Type **`stop`** as a normal message. Plain messages reach Claude between tool calls.
+- From another terminal, run **`touch .ink/stop`** in the project folder. The next `ink_wait` (within about 30 seconds) tells Claude to stop.
+
 Claude stops picking up batches, lets a build that is already editing finish, lists the batches still open, and hands the session back to you.
 Open batches stay open, so the next `/ink` or `/ink-research` asks whether to pick them up.
 The dev server and tunnel keep running until you quit.
+
+**`/ink-stop`** does the same, but a slash command typed during a running turn waits until the turn ends, and the loop never ends its turn.
+Use it after an interruption, or press ctrl+enter on the queued command to interrupt the loop and run it at once.
+The same goes for any other slash command, `/ink-qr` included: it runs only after the loop stops.
 
 ### When the tablet can't use your Mac's IP: tunnel with `cloudflared`
 
