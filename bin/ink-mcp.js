@@ -2,6 +2,7 @@
 // MCP server: lets Claude wait for, read, and resolve ink batches stored in .ink/
 // Usage:  claude mcp add ink -- npx ink-mcp            (run from the project root)
 //         claude mcp add ink -- npx ink-mcp --dir /path/to/project
+import fs from 'node:fs';
 import path from 'node:path';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
@@ -14,6 +15,25 @@ const dir = inkDir(root);
 ensureDir(dir);
 
 const open = () => listBatches(dir).filter((b) => b.status !== 'resolved');
+
+// A slash command typed during a running turn waits until the turn ends, and a watch loop never
+// ends its turn, so /ink-stop can't reach it. Anything outside Claude can drop this file instead
+// (`touch .ink/stop`, or the launcher's `ink stop`), and the next poll of ink_wait picks it up.
+const stopFile = path.join(dir, 'stop');
+function takeStop() {
+  try {
+    fs.unlinkSync(stopFile);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const STOPPED = `STOP: the user asked to stop watching. Do not call ink_wait again.
+1. Start no new subagent. If a build or PR prep subagent is editing code, let it finish, check its diff, and call ink_resolve for its batch if it did what the user picked. Don't wait for research or Figma subagents, and leave queued builds unstarted.
+2. Call ink_list and list what is still open, one line per batch (label, id, where it stood). Don't resolve them: the next /ink or /ink-research asks about them.
+3. Say watching has stopped, that the dev server and tunnel are still running, and that quitting Claude shuts them down.
+4. End your turn and answer the user normally from here on.`;
 
 // What is still open after a resolve, so a batch sent while Claude was busy is never forgotten.
 function queueNote() {
@@ -82,6 +102,7 @@ server.registerTool(
   async ({ timeout_sec = 120 }) => {
     const deadline = Date.now() + timeout_sec * 1000;
     while (Date.now() < deadline) {
+      if (takeStop()) return { content: [{ type: 'text', text: STOPPED }] };
       const fresh = open().filter((b) => b.status === 'pending');
       if (fresh.length) {
         fresh.forEach((b) => updateMeta(dir, b.id, { status: 'delivered', deliveredAt: new Date().toISOString() }));
@@ -117,5 +138,7 @@ server.registerTool(
     return { content: [{ type: 'text', text: `Resolved ${id}.\n${queueNote()}` }] };
   },
 );
+
+takeStop(); // a stop left over from an earlier session must not end this one at its first wait
 
 await server.connect(new StdioServerTransport());

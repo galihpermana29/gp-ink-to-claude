@@ -3,6 +3,8 @@ description: Stop watching for ink (ends /ink or /ink-research) and report what 
 ---
 Stop ink-watch mode now. This overrides the rule to keep looping in `/ink` and `/ink-research`.
 
+(This command only runs once the current turn ends, or when I press ctrl+enter to interrupt it. Mid-loop, typing `stop` or creating `.ink/stop` (`touch .ink/stop` in another terminal) works without interrupting.)
+
 1. Don't call `ink_wait` again, and don't start any new subagent.
 2. If a build or PR prep subagent is running, it is editing the code the tablet shows: let it finish so nothing is left half-edited. Check its diff as usual, and if it did what I picked, call `ink_resolve` for its batch. Tell me in one line that you are waiting for it.
    Research and Figma subagents only read code or draft in Figma: don't wait for them, and ignore their reports if they arrive later.
