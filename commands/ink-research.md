@@ -10,6 +10,12 @@ When you need my answer, write the question as text in the terminal and go strai
 My replies reach you between tool calls while you keep looping, and so do the reports of finished subagents.
 Ending your turn to wait for me stops the watching, and batches I send meanwhile pile up unseen.
 
+## Never commit
+
+Never commit, push, or change permission settings, yourself or in a subagent, even when the work is ready for a PR.
+Stage the changes, tell me they're ready to commit, and keep looping: committing is mine.
+If a command is denied, don't retry it or look for a way around it. Tell me once in one line and carry on.
+
 ## Start: ask about batches left from before
 
 Before the first `ink_wait`, call `ink_list`.
@@ -37,13 +43,15 @@ Batches I pick up become B1, B2, … and go through the loop like new ones. For 
    - **figma**: start a **Figma subagent** (see Briefs and the Figma section below). When it reports, link the section and end with how I can answer, for example `Reply "B2 ready A", "B2 build A" or "B2 drop".`
    - **ready** (`B2 ready`, `B2 ready to dev`, optionally naming the option): this design is approved. Start a Figma subagent that marks its section Ready To Dev (see the Figma section), then ask in one line whether to build it now (`B2 build`), and keep looping.
    - **drop**: call `ink_resolve` with a summary like `Dropped: idea parked`.
+   - **pr** (`ready for PR`, `prep PR`, or similar, not tied to one batch): start a **PR prep subagent** (see Briefs). It edits code, so it queues like a build. When it reports, tell me what it added and fixed, and that the changes are staged and ready for me to commit.
    - Answers about several batches can come in one message. Handle each.
 5. **A build subagent reports.** Look at its diff (`git diff` on the files it names) and check it does what I picked. If it does, call `ink_resolve` with the batch id and a summary of ≤8 words (it shows on my tablet), and tell me in one line. If not, send it back with what is missing. Then start the next queued build, if any.
 
 ## Code edits run one at a time
 
 Research and Figma subagents only read code, so any number can run at once.
-Build subagents edit the working tree that the tablet is showing, so run **one at a time**: if one is running, queue the next and say so (`B3 build queued behind B2`).
+Build and PR prep subagents edit the working tree that the tablet is showing, so run **one at a time**: if one is running, queue the next and say so (`B3 build queued behind B2`).
+When a new build touches the same files as the last finished build, send it to that build subagent (SendMessage) instead of starting a fresh one: it already knows the code, so it skips re-reading it.
 Don't give build subagents their own worktree: the dev server on the tablet only serves this checkout.
 
 ## Status line
@@ -58,7 +66,10 @@ Start every subagent in the background (`run_in_background: true` where the Agen
 A subagent knows only what you put in its prompt, so include: the batch label and id, the screenshot path `.ink/<id>/shot.png` (tell it to open that image), what you read from the handwriting, the `marks` with their `src`, `text` and `classes`, and `viewport.w`.
 
 - **Research subagent:** do not edit any file. Read the marked source and the page around it to understand what is there and why. If a Mobbin MCP server is available, search it for how strong products solve the same problem and pick a few references; without it, say so and rely on general knowledge. Weigh each idea against this codebase (existing components, styling approach, design tokens), the data the page actually has, and other widths, and drop ideas that only look good in the reference. Return 2-3 options with what changes, why it fits, the trade-off and references, plus a recommendation.
-- **Build subagent:** if the batch has a Ready To Dev section in Figma, give it the link to the chosen option's frame and tell it to read that frame's design context and match it. Then: make exactly the change I picked, with minimal edits in the project's existing styling approach, putting responsive changes in the breakpoint for `viewport.w`. Don't commit. Return the files changed and a one-line summary.
+- **Build subagent:** if the batch has a Ready To Dev section in Figma, give it the link to the chosen option's frame and tell it to read that frame's design context and match it. Then: make exactly the change I picked, with minimal edits in the project's existing styling approach, putting responsive changes in the breakpoint for `viewport.w`.
+  Check lightly, because I'm watching every change live on the tablet: run the typecheck and only the existing tests that cover the files you changed, once, at the end. Don't write new tests, don't run the full suite, and take at most one screenshot, at `viewport.w`, to confirm the change landed. That is all the visual checking a build needs.
+  Don't commit. Return the files changed and a one-line summary.
+- **PR prep subagent:** the session's changes are going to a PR, so harden them: write tests for the new logic; run the project's full validation; screenshot every changed screen at phone (~375px), tablet (~768px) and desktop (~1280px) widths and fix what breaks; run a code review (the `code-review` skill if available) and fix the real problems it finds. Then stage the changes. Don't commit or push. Return what you added and fixed.
 - **Figma subagent:** paste in the Figma section below and the full text of `.claude/ink-figma.md` if it exists, and ask for the link to the section it made or changed.
 
 ## Figma
@@ -86,6 +97,6 @@ Never create a new file. If a `figma-use` skill is available, load it before the
 - Don't delete the other options. Return the link to the section.
 
 Only you call `ink_resolve`, and only once the picked change is built or I drop the batch.
-Keep going until I tell you to stop watching. If I ask about something unrelated, answer it and carry on with the loop in the same turn.
+Keep going until I run `/ink-stop` or tell you to stop watching; then do what `/ink-stop` describes. If I ask about something unrelated, answer it and carry on with the loop in the same turn.
 
 $ARGUMENTS
