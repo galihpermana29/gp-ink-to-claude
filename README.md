@@ -116,6 +116,9 @@ npm run dev -- --host          # expose the dev server on your network
    - **Anything else** counts as handwriting, which Claude reads from the screenshot.
    - Use the pen eraser, ↶ undo, or ✕ clear to fix mistakes.
    - The **width button** (`Auto` / `1440` / `1280` / `390`) lets you review other layouts. It stays set across reloads and is locked while you have unsent ink.
+     A preset loads your app into a frame of exactly that width, so media queries and the screenshot Claude gets match it.
+     `390` shows a phone-sized screen in the middle of the tablet; `1440` and `1280` shrink to fit the screen.
+     `Auto` reloads the page at its normal width, on the route you were viewing.
    - Drag the **⠿ grip** to move the toolbar if it covers part of your app. It remembers the spot.
 4. Tap **Send**. You have 5 seconds to **Undo**, then the batch goes to Claude.
 5. The canvas clears right away, so you can draw the next instruction while Claude works on this one. A blue **`1 sent`** chip counts batches still in progress; tap it to show their ink again.

@@ -161,7 +161,16 @@ function init() {
   }
 
   // ---------- layout width (sticky; independent of ink mode) ----------
+  // A preset loads the app into a frame of exactly that width. Rewriting the viewport tag did
+  // nothing on a tablet: browsers never lay a page out narrower than the screen, and iPad Safari
+  // ignores the tag entirely in its default desktop mode. Inside a real frame, media queries,
+  // vw units and the screenshot all see the preset width. The overlay inside the frame does the
+  // inking; this window only holds the frame.
   const PRESETS = [['auto', 'Auto · device'], [1440, 'Desktop 1440'], [1280, 'Laptop 1280'], [390, 'Mobile 390']];
+  const PHONE_MAX = 600; // presets narrower than this get a phone-shaped frame
+  const PHONE_HEIGHT = 844; // the 390-wide iPhone screen
+  const FRAME_NAME = 'ink-frame';
+  const framed = window.name === FRAME_NAME && window.parent !== window;
   const bar = shadow.querySelector('.bar');
   const menu = shadow.querySelector('.menu');
   const store = {
@@ -169,32 +178,85 @@ function init() {
     set(v) { try { localStorage.setItem('ink:width', JSON.stringify(v)); } catch {} },
   };
   let width = store.get();
-  let metaOrig = null;
+  let stage = null;
 
-  function viewportMeta() {
-    let m = document.querySelector('meta[name="viewport"]');
-    if (!m) { m = document.createElement('meta'); m.name = 'viewport'; document.head.appendChild(m); }
-    return m;
+  function setWidth(v) {
+    width = v;
+    store.set(v);
+    applyWidth();
+    if (framed) window.parent.postMessage({ type: 'ink:width', width: v }, location.origin);
   }
   function applyWidth() {
-    const m = viewportMeta();
-    if (metaOrig === null) metaOrig = m.getAttribute('content') || 'width=device-width, initial-scale=1';
-    const want = width === 'auto' ? metaOrig : `width=${width}`;
-    if (m.getAttribute('content') !== want) m.setAttribute('content', want);
     btn('width').textContent = width === 'auto' ? 'Auto' : String(width);
     setTimeout(fitBar, 50);
+    if (framed) return; // the parent window owns the frame
+    if (width === 'auto') {
+      // Leaving the frame: reload at the route the frame was on, so the page is the one you saw.
+      if (stage) { syncUrl(); location.reload(); }
+      return;
+    }
+    if (!stage) enterFrame();
+    layoutFrame();
   }
-  // Some apps rewrite the viewport tag; put ours back.
-  new MutationObserver(() => { if (width !== 'auto') applyWidth(); })
-    .observe(document.head, { subtree: true, childList: true, attributes: true, attributeFilter: ['content'] });
+
+  function enterFrame() {
+    stage = document.createElement('div');
+    stage.id = 'ink-frame-stage';
+    stage.style.cssText = 'position:fixed;inset:0;z-index:2147483646;background:#18181b;overflow:hidden;';
+    const frame = document.createElement('iframe');
+    frame.name = FRAME_NAME;
+    frame.title = 'App at the chosen layout width';
+    frame.src = location.href;
+    frame.style.cssText = 'position:absolute;left:0;top:0;border:0;background:#fff;transform-origin:0 0;';
+    stage.appendChild(frame);
+    document.documentElement.appendChild(stage);
+    document.documentElement.style.overflow = 'hidden';
+    document.body.inert = true; // the app behind the frame keeps no focus or clicks
+    host.style.display = 'none';
+    setInterval(syncUrl, 500);
+    addEventListener('resize', layoutFrame);
+  }
+
+  // Keep this window's URL on the frame's route, so a reload (or HMR full reload) stays there.
+  function syncUrl() {
+    try {
+      const href = stage.firstChild.contentWindow.location.href;
+      if (href.startsWith(location.origin) && href !== location.href) history.replaceState(history.state, '', href);
+    } catch {}
+  }
+
+  function layoutFrame() {
+    const frame = stage.firstChild;
+    const phone = width < PHONE_MAX;
+    const pad = phone ? 16 : 0;
+    const scale = Math.min(1, (innerWidth - pad * 2) / width, phone ? (innerHeight - pad * 2) / PHONE_HEIGHT : 1);
+    const height = phone ? PHONE_HEIGHT : innerHeight / scale;
+    frame.style.width = `${width}px`;
+    frame.style.height = `${height}px`;
+    frame.style.transform =
+      `translate(${(innerWidth - width * scale) / 2}px, ${(innerHeight - height * scale) / 2}px) scale(${scale})`;
+    frame.style.borderRadius = phone ? '32px' : '0';
+    frame.style.boxShadow = phone ? '0 24px 64px rgba(0,0,0,.5)' : 'none';
+  }
+
+  if (!framed) {
+    addEventListener('message', (e) => {
+      if (e.origin !== location.origin || e.data?.type !== 'ink:width') return;
+      width = e.data.width;
+      applyWidth();
+    });
+  }
 
   // Keep the toolbar at finger size whatever the page zoom is.
+  // Inside a frame shrunk to fit the screen (Desktop 1440 on a tablet), undo that shrink too.
   function fitBar() {
-    const sc = window.visualViewport ? visualViewport.scale : 1;
+    let sc = window.visualViewport ? visualViewport.scale : 1;
+    if (framed && window.frameElement) sc *= window.frameElement.getBoundingClientRect().width / innerWidth || 1;
     bar.style.transform = `scale(${1 / sc})`;
     toastEl.style.transform = `translateX(-50%) scale(${1 / sc})`;
   }
   window.visualViewport?.addEventListener('resize', fitBar);
+  if (framed) addEventListener('resize', fitBar); // the parent rescales the frame on preset or rotation
 
   // ---------- toolbar position (drag the grip; sticky per origin) ----------
   // Anchored by its bottom-right corner, so the default spot and pinch-zoom scaling stay as before.
@@ -251,10 +313,8 @@ function init() {
     const v = e.target.closest('button')?.dataset.w;
     if (!v) return;
     e.stopPropagation();
-    width = v === 'auto' ? 'auto' : Number(v);
-    store.set(width);
     menu.hidden = true;
-    applyWidth();
+    setWidth(v === 'auto' ? 'auto' : Number(v));
     toast(width === 'auto' ? 'Layout: device width' : `Layout: ${width}px`);
   });
 
