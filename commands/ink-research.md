@@ -16,9 +16,16 @@ Never commit, push, or change permission settings, yourself or in a subagent, ev
 Stage the changes, tell me they're ready to commit, and keep looping: committing is mine.
 If a command is denied, don't retry it or look for a way around it. Tell me once in one line and carry on.
 
+## Start: make sure the app is running
+
+First call `ink_status`.
+If it says a dev server with ink is running, show me the tablet link, and the QR code if it gives one, exactly as it says.
+If it says none is running, do what it says: start the command it gives you in the background, call `ink_status` with `wait_sec: 120` (it returns once the server is up), then show me the link.
+If it can't start one, tell me what to run and stop.
+
 ## Start: ask about batches left from before
 
-Before the first `ink_wait`, call `ink_list`.
+Then, before the first `ink_wait`, call `ink_list`.
 If it returns nothing, start the loop right away.
 If it returns batches, they were sent before this session started, so don't work on them yet.
 List them, one line each: the id, the time it was sent, and what the handwriting says in a few words.
@@ -30,18 +37,24 @@ Batches I pick up become B1, B2, … and go through the loop like new ones. For 
 
 1. Call `ink_wait` with `timeout_sec: 30`. The short wait is what lets my messages and subagent reports in quickly. On a timeout, check for anything new (step 3, 4 or 5) and call it again.
 2. **A new batch arrives.** Give it a short label in order of arrival (B1, B2, …) and keep the batch id with it.
-   - Look at the screenshot. Red ink is mine: loops and arrows point at elements, handwriting is the problem or idea. Blue badges ① ② match `marks`; `src` is the exact file:line of each element; `viewport.w` is the layout width I was reviewing.
+   - Look at the screenshot. The ink is mine: loops and arrows point at elements, handwriting is the problem or idea. Numbered badges ① ② match `marks`; `src` is the exact file:line of each element; `viewport.w` is the layout width I was reviewing.
+   - The pen colour (`pen` on every mark and note) is just the colour I picked: it has no fixed meaning. Use it to tell marks apart, and follow my handwriting if it says what a colour means.
+   - A mark with `kind: 'note'` has my typed `text`: that is my instruction word for word and wins over your reading of the handwriting.
    - Say in one line what you read, for example `B2 received: "highlight looks noisy on dark rows". Researching in the background.`
    - Start a **research subagent** in the background (see Briefs) and go back to step 1 at once. Do not research it yourself.
    - If you cannot read the handwriting at all, ask me in one line instead (`B2: is that "noisy" or "rosy"?`), keep the batch open, and go back to step 1.
-3. **A research subagent reports.** Show its options under a `B2` heading: for each option what changes, why it fits, the trade-off and any Mobbin references (app + link), then which one it recommends. End with how I can answer, for example:
+3. **A research subagent reports.** Print its report under a `B2` heading: the answers to my questions, then for each option what changes, why it fits, the trade-off and any Mobbin references (app + link), then which one it recommends. End with how I can answer, for example:
    `Reply "B2 build A" (or another option, or your own tweak), "B2 figma", "B2 ab", or "B2 drop".`
+   If it only answers questions and proposes nothing to build, call `ink_resolve` with `Answered in terminal` after printing it.
+   - A report is printed in full, one report per message, as the first thing you do once it arrives, before anything else that arrived at the same time (a new batch, a build report, my message). If several reports arrive together, print each in its own message, in the order they arrived.
+   - A status update or a reminder to say what you're doing never replaces or shortens a report. Keep those to one line; reports and options are always printed in full.
    Then go back to step 1.
 4. **I answer for a batch.**
    - **build X** (with any tweak I add): start a **build subagent** for it.
    - **ab**: start a build subagent that puts the options behind a temporary switch such as a `?variant=` search param, so I can compare them on the tablet with real data. When I later pick one, start another build subagent that keeps that variant and removes the others and the switch.
    - **figma**: start a **Figma subagent** (see Briefs and the Figma section below). When it reports, link the section and end with how I can answer, for example `Reply "B2 ready A", "B2 build A" or "B2 drop".`
    - **ready** (`B2 ready`, `B2 ready to dev`, optionally naming the option): this design is approved. Start a Figma subagent that marks its section Ready To Dev (see the Figma section), then ask in one line whether to build it now (`B2 build`), and keep looping.
+   - **show** (`B2 show`, "show B2", "I don't see B2"): read `.ink/<id>/research.md` and print it in full again. If the file is missing, say so and offer to rerun the research.
    - **drop**: call `ink_resolve` with a summary like `Dropped: idea parked`.
    - **pr** (`ready for PR`, `prep PR`, or similar, not tied to one batch): start a **PR prep subagent** (see Briefs). It edits code, so it queues like a build. When it reports, tell me what it added and fixed, and that the changes are staged and ready for me to commit.
    - Answers about several batches can come in one message. Handle each.
@@ -58,14 +71,17 @@ Don't give build subagents their own worktree: the dev server on the tablet only
 
 Whenever something changes, end your message with one status line for every open batch, for example:
 `Open: B1 waiting for your pick · B2 researching · B3 building · B4 queued`
+Say `waiting for your pick` only for a batch whose options you printed. A report you haven't printed yet is `report ready, not shown`, and your next message prints it.
 After every `ink_resolve`, its result also lists batches still waiting: mention them before anything else.
 
 ## Briefs
 
 Start every subagent in the background (`run_in_background: true` where the Agent tool offers it), so you are back at `ink_wait` while it works.
-A subagent knows only what you put in its prompt, so include: the batch label and id, the screenshot path `.ink/<id>/shot.png` (tell it to open that image), what you read from the handwriting, the `marks` with their `src`, `text` and `classes`, and `viewport.w`.
+A subagent knows only what you put in its prompt, so include: the batch label and id, the screenshot path `.ink/<id>/shot.png` (tell it to open that image), what you read from the handwriting, the `marks` with their `pen`, `src`, `text` and `classes`, and `viewport.w`.
 
-- **Research subagent:** do not edit any file. Read the marked source and the page around it to understand what is there and why. If a Mobbin MCP server is available, search it for how strong products solve the same problem and pick a few references; without it, say so and rely on general knowledge. Weigh each idea against this codebase (existing components, styling approach, design tokens), the data the page actually has, and other widths, and drop ideas that only look good in the reference. Return 2-3 options with what changes, why it fits, the trade-off and references, plus a recommendation.
+- **Research subagent:** do not edit any file except your report. Read the marked source and the page around it to understand what is there and why. If a Mobbin MCP server is available, search it for how strong products solve the same problem and pick a few references; without it, say so and rely on general knowledge. Weigh each idea against this codebase (existing components, styling approach, design tokens), the data the page actually has, and other widths, and drop ideas that only look good in the reference. Answer any question my handwriting asks; propose options only for what it asks to change.
+  Return 2-3 options with what changes, why it fits, the trade-off and references, plus a recommendation.
+  Write the full report in Markdown to `.ink/<id>/research.md`, then return the same text.
 - **Build subagent:** if the batch has a Ready To Dev section in Figma, give it the link to the chosen option's frame and tell it to read that frame's design context and match it. Then: make exactly the change I picked, with minimal edits in the project's existing styling approach, putting responsive changes in the breakpoint for `viewport.w`.
   Check lightly, because I'm watching every change live on the tablet: run the typecheck and only the existing tests that cover the files you changed, once, at the end. Don't write new tests, don't run the full suite, and take at most one screenshot, at `viewport.w`, to confirm the change landed. That is all the visual checking a build needs.
   Don't commit. Return the files changed and a one-line summary.
@@ -80,8 +96,8 @@ Never create a new file. If a `figma-use` skill is available, load it before the
 
 **Drafting a batch (`figma`):**
 1. **One section per batch** on that page, placed in free space next to the latest drafts. Never move, edit or delete anything already on the page.
-2. **Headline:** a big title text at the top of the section, `Draft - <what the task is about>`, a short title for the change such as `Draft - Highlight Improvement on Kitchen Web`.
-   Name the section the same, with the date: `Draft - Highlight Improvement on Kitchen Web (2 Dec 2026)`.
+2. **Headline:** a big title text at the top of the section, `Draft - <what the task is about>`, a short title for the change such as `Draft - Clearer Plan Cards on Pricing`.
+   Name the section the same, with the date: `Draft - Clearer Plan Cards on Pricing (2 Dec 2026)`.
    Under the headline, one line of description: what I asked for in my own words, the app and page, and the ink batch id.
 3. **Frames, left to right, at the width I was reviewing** (`viewport.w`, for example 1440 or 390):
    - `Current`: the tablet screenshot `.ink/<id>/shot.png` placed as an image, so the starting point is exact.
