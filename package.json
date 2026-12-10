@@ -10,6 +10,9 @@
   "bin": {
     "ink-mcp": "./bin/ink-mcp.js"
   },
+  "scripts": {
+    "test": "node --test test/"
+  },
   "files": [
     "src",
     "client",

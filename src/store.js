@@ -1,5 +1,6 @@
 // Shared on-disk store for ink batches. Used by both the Vite plugin and the MCP server.
-// Layout:  .ink/<id>/meta.json   .ink/<id>/shot.png
+// Layout:  .ink/<id>/meta.json   .ink/<id>/shot.png   .ink/token   .ink/server.json
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -11,6 +12,45 @@ export function ensureDir(dir) {
   fs.mkdirSync(dir, { recursive: true });
   const gi = path.join(dir, '.gitignore');
   if (!fs.existsSync(gi)) fs.writeFileSync(gi, '*\n');
+}
+
+/** The pairing token a tablet must present: read from .ink/token, created on first use. */
+export function loadToken(dir) {
+  ensureDir(dir);
+  const file = path.join(dir, 'token');
+  try {
+    const t = fs.readFileSync(file, 'utf8').trim();
+    if (/^[0-9a-f]{32}$/.test(t)) return t;
+  } catch {}
+  const t = crypto.randomBytes(16).toString('hex');
+  fs.writeFileSync(file, `${t}\n`, { mode: 0o600 });
+  return t;
+}
+
+/** Written by the Vite plugin while its dev server runs: { pid, local, network, startedAt }. */
+export function serverFile(dir) {
+  return path.join(dir, 'server.json');
+}
+
+/** The running dev server for this ink folder, or null if none is up. */
+export function runningServer(dir) {
+  try {
+    const info = JSON.parse(fs.readFileSync(serverFile(dir), 'utf8'));
+    process.kill(info.pid, 0); // throws if that process is gone (a crash can leave the file behind)
+    return info;
+  } catch (e) {
+    return e?.code === 'EPERM' ? JSON.parse(fs.readFileSync(serverFile(dir), 'utf8')) : null;
+  }
+}
+
+/** The pairing token, if the plugin has made one. Unlike loadToken this never creates it. */
+export function readToken(dir) {
+  try {
+    const t = fs.readFileSync(path.join(dir, 'token'), 'utf8').trim();
+    return /^[0-9a-f]{32}$/.test(t) ? t : null;
+  } catch {
+    return null;
+  }
 }
 
 export function newId() {
@@ -40,7 +80,8 @@ export function listBatches(dir) {
     .filter((e) => e.isDirectory())
     .map((e) => readMeta(dir, e.name))
     .filter(Boolean)
-    .sort((a, b) => a.id.localeCompare(b.id));
+    // In the order they were sent: ids made in the same second differ only by a random suffix.
+    .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)) || a.id.localeCompare(b.id));
 }
 
 export function readMeta(dir, id) {
